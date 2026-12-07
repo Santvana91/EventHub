@@ -56,12 +56,14 @@ const mockEvents = [
 ];
 
 test('Mocked events catalog and detail validation', async ({ page }) => {
+    // 1. Authenticate through the EventHub UI.
     await page.goto('https://eventhub.rahulshettyacademy.com/login');
     await page.getByPlaceholder('you@email.com').fill('santvana2416@gmail.com');
     await page.getByLabel('Password').fill('Learning@123');
     await page.getByRole('button', { name: 'Sign In' }).click();
     await expect(page.getByText('Logout')).toBeVisible();
 
+    // 2. Mock event list and detail API responses with deterministic data.
     await page.route('**/api/events**', async (route) => {
         const requestUrl = new URL(route.request().url());
         const detailMatch = requestUrl.pathname.match(/\/api\/events\/(\d+)$/);
@@ -119,6 +121,7 @@ test('Mocked events catalog and detail validation', async ({ page }) => {
         await route.continue();
     });
 
+    // 3. Open the events catalog and verify every mocked event card.
     await page.goto('https://eventhub.rahulshettyacademy.com/events');
     await expect(
         page.getByRole('heading', { name: 'Upcoming Events' })
@@ -155,6 +158,7 @@ test('Mocked events catalog and detail validation', async ({ page }) => {
         page.getByText('World Tech Summit', { exact: true })
     ).toHaveCount(0);
 
+    // 4. Apply search and filter values and verify the filtered catalog result.
     await page.getByPlaceholder('Search events, venues…').fill('Hyderabad');
     await page.locator('select').nth(0).selectOption('Conference');
     await page.locator('select').nth(1).selectOption('Hyderabad');
@@ -168,6 +172,7 @@ test('Mocked events catalog and detail validation', async ({ page }) => {
         page.getByText('World Tech Summit', { exact: true })
     ).toHaveCount(0);
 
+    // 5. Open the filtered event detail page through its Book Now link.
     const filteredCard = eventCards.filter({ hasText: mockEvents[0].title });
     const detailLink = filteredCard.getByRole('link', { name: 'Book Now' });
     await expect(detailLink).toHaveAttribute(
@@ -195,6 +200,7 @@ test('Mocked events catalog and detail validation', async ({ page }) => {
         `${mockEvents[0].availableSeats} / ${mockEvents[0].totalSeats} seats`
     );
 
+    // 6. Verify quantity controls update the ticket count and total price.
     await expect(page.getByText('$1,500 × 1 ticket')).toBeVisible();
     await page.getByRole('button', { name: '+' }).click();
 

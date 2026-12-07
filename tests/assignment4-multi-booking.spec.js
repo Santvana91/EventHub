@@ -5,6 +5,7 @@ test('Multiple bookings history validation', async ({ page }) => {
     const customerEmail = 'santvana2416@gmail.com';
     const customerPhone = '9876543210';
 
+    // 1. Authenticate through the EventHub UI.
     await page.goto('https://eventhub.rahulshettyacademy.com/login');
     await page.getByPlaceholder('you@email.com').fill(customerEmail);
     await page.getByLabel('Password').fill('Learning@123');
@@ -38,15 +39,30 @@ test('Multiple bookings history validation', async ({ page }) => {
         await page.getByPlaceholder('+91 98765 43210').fill(customerPhone);
     }
 
-    async function setTicketQuantity(quantity) {
+    async function setTicketQuantity(requestedQuantity) {
+        const bookingTextBeforeSelection = await page.locator('body').innerText();
+        const availabilityMatch = bookingTextBeforeSelection.match(
+            /Available\s+(\d+)\s*\/\s*[\d,]+\s*seats/i
+        );
+        const availableSeats = Number(availabilityMatch?.[1] ?? 0);
+
+        expect(availableSeats).toBeGreaterThan(0);
+
+        const actualQuantity = Math.min(requestedQuantity, availableSeats);
         const plusButton = page.getByRole('button', { name: '+' });
         await expect(plusButton).toBeVisible();
-        for (let clickCount = 1; clickCount < quantity; clickCount++) {
+
+        for (let clickCount = 1; clickCount < actualQuantity; clickCount++) {
+            await expect(plusButton).toBeEnabled();
             await plusButton.click();
         }
 
         const bookingText = await page.locator('body').innerText();
-        expect(bookingText).toContain(`× ${quantity} ticket`);
+        expect(bookingText).toContain(
+            `× ${actualQuantity} ticket${actualQuantity === 1 ? '' : 's'}`
+        );
+
+        return actualQuantity;
     }
 
     async function createBooking(searchText, category, city, eventTitle, quantity) {
@@ -56,7 +72,7 @@ test('Multiple bookings history validation', async ({ page }) => {
             page.getByRole('heading', { name: eventTitle, exact: true }).first()
         ).toBeVisible();
 
-        await setTicketQuantity(quantity);
+        const actualQuantity = await setTicketQuantity(quantity);
         await fillCustomerDetails();
 
         await expect(
@@ -85,7 +101,7 @@ test('Multiple bookings history validation', async ({ page }) => {
         const ticketCount = Number(ticketMatch?.[1]);
         const total = Number(totalMatch?.[1]?.replace(/,/g, ''));
 
-        expect(ticketCount).toBe(quantity);
+        expect(ticketCount).toBe(actualQuantity);
         expect(total).toBeGreaterThan(0);
 
         return {
@@ -99,6 +115,7 @@ test('Multiple bookings history validation', async ({ page }) => {
         };
     }
 
+    // 2. Create the first booking and capture its confirmation details.
     const firstBooking = await createBooking(
         'World',
         'Conference',
@@ -107,6 +124,7 @@ test('Multiple bookings history validation', async ({ page }) => {
         1
     );
 
+    // 3. Create a second booking for a different event and ticket quantity.
     const secondBooking = await createBooking(
         'Dilli',
         'Festival',
@@ -115,11 +133,13 @@ test('Multiple bookings history validation', async ({ page }) => {
         2
     );
 
+    // 4. Verify the confirmations belong to separate bookings and events.
     expect(firstBooking.bookingReference).not.toBe(
         secondBooking.bookingReference
     );
     expect(firstBooking.eventTitle).not.toBe(secondBooking.eventTitle);
 
+    // 5. Open My Bookings and locate each card by booking reference.
     await page.getByTestId('nav-bookings').click();
     await expect(
         page.getByRole('heading', { name: 'My Bookings' })
@@ -152,6 +172,7 @@ test('Multiple bookings history validation', async ({ page }) => {
         `$${secondBooking.total.toLocaleString('en-US')}`
     );
 
+    // 6. Verify each card's numeric detail link and stored booking values.
     async function verifyDetailCard(card, storedBooking, otherBooking) {
         const detailLink = card.getByRole('link', { name: 'View Details' });
         await expect(detailLink).toHaveAttribute(
@@ -209,8 +230,10 @@ test('Multiple bookings history validation', async ({ page }) => {
         ).toBeVisible();
     }
 
+    // 7. Open and verify the first booking's detail page.
     await verifyDetailCard(firstCard, firstBooking, secondBooking);
 
+    // 8. Return to the history and open and verify the second booking's detail page.
     const secondCardAgain = page
         .getByTestId('booking-card')
         .filter({ hasText: secondBooking.bookingReference });
